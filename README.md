@@ -1,47 +1,32 @@
-<div align="center">
+# ctxpack
 
-# 📦 ctxpack
+Single-file C++17 CLI that extracts compact symbol maps or whitespace-compacted context packs from source trees for LLM prompts. Zero external dependencies.
 
-### Ultra-Fast, Zero-Dependency C++17 Codebase Context & Token Compressor for AI Coding Agents
+## Modes
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-emerald.svg)](LICENSE)
-[![C++17](https://img.shields.io/badge/C%2B%2B-17-00599C.svg)](ctxpack.cpp)
-[![Dependencies: Zero](https://img.shields.io/badge/Dependencies-Zero-10b981.svg)](ctxpack.cpp)
+- `--mode map`: Extracts file paths and line-numbered top-level declarations (classes, structs, functions, imports, headings) across Python, C/C++, TypeScript/JavaScript, Rust, Go, Markdown, and LaTeX.
+- `--mode compact`: Removes standalone comment lines and redundant blank lines while preserving executable code.
+- `--mode full`: Concatenates source files while skipping `.git`, `node_modules`, build directories, binaries, and files over 2 MB.
 
-</div>
+## Benchmark
 
----
+Measured on a 131-file repository (Python, C++, Markdown, LaTeX):
 
-Stop burning 200K+ tokens dumping entire repositories into Claude, Gemini, Cursor, or ChatGPT.
-**`ctxpack`** is a single-file C++17 binary (zero external dependencies) that compresses an entire codebase into a clean, LLM-ready context pack in **milliseconds**.
+| Mode | Raw Tokens (est.) | Output Tokens (est.) | Reduction | Time |
+|---|---:|---:|---:|---:|
+| `full` | 446,913 | 448,156 | — | 29.9 ms |
+| `compact` | 446,913 | 379,565 | 15.1% | 29.6 ms |
+| `map` | 446,913 | 31,809 | 92.9% | 22.6 ms |
 
-## Verified Benchmark (131-File Mixed Python/C++/Markdown/LaTeX Repo)
-
-| Mode | Description | Raw Tokens | Packed Tokens | **Tokens Saved** | Time |
-|---|---|---:|---:|---:|---:|
-| `--mode full` | Clean repo pack (auto-skips `.git`, `node_modules`, binaries) | ~446,913 | ~448,156 | — | 29.9 ms |
-| `--mode compact` | Strips comments & extra whitespace (lossless executable code) | ~446,913 | ~379,565 | **15.1%** | 29.6 ms |
-| **`--mode map`** | **Repo symbol map: line-numbered classes, functions, structs, imports** | ~446,913 | **~31,809** | **92.9%** | **22.6 ms** |
-
-## Supported Languages
-Python (`.py`), C/C++ (`.c`, `.cpp`, `.h`, `.hpp`), TypeScript/JavaScript (`.ts`, `.tsx`, `.js`, `.jsx`), Rust (`.rs`), Go (`.go`), Markdown (`.md`), LaTeX (`.tex`), and more.
-
-## Quickstart
+## Build & Usage
 
 ```bash
-git clone https://github.com/serhattunaatalay1/ctxpack.git
-cd ctxpack
 make
-
-# Copy an entire repo's symbol map (92% fewer tokens!) straight to clipboard:
-./ctxpack /path/to/your/repo --mode map | wl-copy   # or pbcopy on macOS
-
-# Compact mode with strict token budget:
-./ctxpack /path/to/your/repo --mode compact --max-tokens 16000 --out context.txt
-
-# Check token savings without printing:
-./ctxpack /path/to/your/repo --mode map --stats
+./ctxpack /path/to/repo --mode map
+./ctxpack /path/to/repo --mode compact --max-tokens 16000 --out context.txt
+./ctxpack /path/to/repo --mode map --stats
 ```
 
 ## License
-MIT © 2026 Serhat Tuna Atalay
+
+MIT. See [LICENSE](LICENSE).
