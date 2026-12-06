@@ -56,9 +56,13 @@ static bool is_binary_buffer(const std::string& buf) {
     return false;
 }
 
-// Fast heuristic token estimator (~3.7 chars/token for code, closely tracks cl100k_base/o200k_base)
+// Fast heuristic token estimator (~4 chars/token for code)
+static size_t estimate_tokens_bytes(size_t bytes) {
+    return (bytes + 3) / 4;
+}
+
 static size_t estimate_tokens(const std::string& s) {
-    return (s.size() + 3) / 4;
+    return estimate_tokens_bytes(s.size());
 }
 
 // Extract structural map (signatures, classes, structs, imports, headings)
@@ -147,8 +151,8 @@ static std::string compact_code(const std::string& content, const std::string& e
             starts_with(t, "//")) continue;
 
         size_t ind = indent_of(line);
-        // Compress 4-space indentation to 2-space for non-Python; preserve exact indentation for Python
-        if (ext == ".py") {
+        // Preserve exact indentation for indentation-sensitive formats (Python, YAML)
+        if (ext == ".py" || ext == ".yaml" || ext == ".yml") {
             out << line.substr(0, ind) << t << "\n";
         } else {
             out << std::string(ind / 2, ' ') << t << "\n";
@@ -164,21 +168,33 @@ int main(int argc, char** argv) {
     std::string out_file = "";
     size_t max_tokens = 0;
     bool stats_only = false;
+    std::set<std::string> allowed_exts;
 
     for (int i = 1; i < argc; ++i) {
         std::string a = argv[i];
         if (a == "--mode" && i + 1 < argc) mode = argv[++i];
         else if (a == "--out" && i + 1 < argc) out_file = argv[++i];
         else if (a == "--max-tokens" && i + 1 < argc) max_tokens = std::stoull(argv[++i]);
+        else if (a == "--ext" && i + 1 < argc) {
+            std::istringstream es(argv[++i]);
+            std::string item;
+            while (std::getline(es, item, ',')) {
+                item = trim(item);
+                if (item.empty()) continue;
+                if (item[0] != '.') item = "." + item;
+                allowed_exts.insert(item);
+            }
+        }
         else if (a == "--stats") stats_only = true;
         else if (a == "-h" || a == "--help") {
-            std::cout << "ctxpack — Ultra-fast zero-dependency codebase context & token compressor for AI agents\n"
-                      << "Usage: ctxpack [dir] [--mode map|compact|full] [--max-tokens N] [--out file] [--stats]\n";
+            std::cout << "ctxpack — Ultra-fast zero-dependency codebase context packer for AI agents\n"
+                      << "Usage: ctxpack [dir] [--mode map|compact|full] [--max-tokens N] [--ext py,cpp,ts] [--out file] [--stats]\n";
             return 0;
         } else if (!starts_with(a, "-")) {
             root_str = a;
         }
     }
+    const auto& active_exts = allowed_exts.empty() ? CODE_EXTS : allowed_exts;
 
     auto t0 = std::chrono::steady_clock::now();
     fs::path root = fs::weakly_canonical(root_str);
@@ -193,7 +209,7 @@ int main(int argc, char** argv) {
         }
         if (!it->is_regular_file()) continue;
         std::string ext = p.extension().string();
-        if (!CODE_EXTS.count(ext)) continue;
+        if (!active_exts.count(ext)) continue;
         if (fs::file_size(p) > 2 * 1024 * 1024) continue; // skip >2MB data files
         files.push_back(p);
     }
@@ -201,7 +217,9 @@ int main(int argc, char** argv) {
 
     size_t raw_tokens = 0;
     std::ostringstream packed;
-    packed << "# REPO CONTEXT PACK (" << root.filename().string() << " | mode=" << mode << ")\n\n";
+    std::string header = "# REPO CONTEXT PACK (" + root.filename().string() + " | mode=" + mode + ")\n\n";
+    packed << header;
+    size_t packed_bytes = header.size();
 
     size_t files_included = 0;
     for (const auto& p : files) {
@@ -218,11 +236,12 @@ int main(int argc, char** argv) {
                          : (mode == "compact" ? compact_code(content, ext) : content);
 
         std::string block = "## " + rel + "\n" + body + "\n";
-        if (max_tokens > 0 && estimate_tokens(packed.str()) + estimate_tokens(block) > max_tokens) {
+        if (max_tokens > 0 && estimate_tokens_bytes(packed_bytes + block.size()) > max_tokens) {
             packed << "... [truncated at --max-tokens=" << max_tokens << "]\n";
             break;
         }
         packed << block;
+        packed_bytes += block.size();
         files_included++;
     }
 
